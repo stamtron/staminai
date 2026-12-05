@@ -11,7 +11,7 @@ import math
 import re
 import time
 import unicodedata
-from datetime import date, timedelta
+from datetime import timedelta
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +52,7 @@ from src.config import (
     TRI_LEG_FACTORS,
 )
 from src.formatting import distance_and_speed
-from src.timeutil import today_local
+from src.timeutil import today_local, week_progress
 
 # Where each verified PB was set. The times live in config.py as tunables; only
 # the race names are here, because a race name is a label, not a setting.
@@ -397,29 +397,17 @@ def generate_weekly_coaching_insights(
 
     week_monday = week_summary.get("week_monday")
     week_sunday = week_summary.get("week_sunday")
-    today = today_local()
-    is_in_progress = False
-    day_name = ""
-    days_completed = 7
-    days_remaining = 0
-
     if not week_monday:
+        today = today_local()
         curr_monday = today - timedelta(days=today.weekday())
         week_monday = curr_monday.isoformat()
         week_sunday = (curr_monday + timedelta(days=6)).isoformat()
 
-    if week_monday and week_sunday:
-        try:
-            mon = date.fromisoformat(str(week_monday)[:10])
-            sun = date.fromisoformat(str(week_sunday)[:10])
-            if mon <= today <= sun:
-                is_in_progress = True
-                day_names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-                day_name = day_names[today.weekday()]
-                days_completed = today.weekday() + 1
-                days_remaining = 7 - days_completed
-        except Exception:
-            pass
+    progress = week_progress(week_monday, week_sunday)
+    is_in_progress = bool(progress and progress.is_in_progress)
+    day_name = progress.weekday_name if is_in_progress else ""
+    days_completed = progress.days_completed if is_in_progress else 7
+    days_remaining = progress.days_remaining if is_in_progress else 0
 
     sleep_h = garmin_health.get("total_sleep_h") if garmin_health else None
     avg_sleep_h = garmin_health.get("avg_sleep_h") if garmin_health else None

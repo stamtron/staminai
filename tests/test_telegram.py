@@ -722,3 +722,48 @@ def test_coach_command_shows_coach_unavailable_reason(monkeypatch):
     monkeypatch.setattr("src.analytics.coach_agent.chat", unavailable)
     res = handle_telegram_command("/coach hi", chat_id="12345678")
     assert "GEMINI_API_KEY is not set" in res
+
+
+def test_history_loader_closes_connection_when_read_fails(monkeypatch):
+    from src.integrations import telegram
+
+    closed = []
+
+    class _Conn:
+        def close(self):
+            closed.append(True)
+
+    def boom(conn, limit=250):
+        raise RuntimeError("db locked")
+
+    monkeypatch.setattr("src.storage.activity_store.init_db", lambda: _Conn())
+    monkeypatch.setattr("src.storage.activity_store.get_activities", boom)
+
+    with pytest.raises(RuntimeError):
+        telegram._load_activity_history()
+    assert closed == [True]
+
+
+def test_history_loader_falls_back_to_cache_and_logs_corrupt_cache(monkeypatch, tmp_path, caplog):
+    import json
+
+    from src import config
+    from src.integrations import telegram
+
+    class _Conn:
+        def close(self):
+            pass
+
+    monkeypatch.setattr("src.storage.activity_store.init_db", lambda: _Conn())
+    monkeypatch.setattr("src.storage.activity_store.get_activities", lambda conn, limit=250: [])
+    monkeypatch.setattr("src.storage.activity_store.get_details", lambda conn: {})
+
+    cache = tmp_path / "cache.json"
+    cache.write_text(json.dumps({"activities": [{"id": 1}], "details": {"1": {"x": 1}}}))
+    monkeypatch.setattr(config, "ACTIVITIES_CACHE_FILE", str(cache))
+    assert telegram._load_activity_history(with_details=True) == ([{"id": 1}], {"1": {"x": 1}})
+
+    cache.write_text('{"activities": [')
+    with caplog.at_level("WARNING"):
+        assert telegram._load_activity_history() == ([], {})
+    assert "Activity cache unreadable" in caplog.text

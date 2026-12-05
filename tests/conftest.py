@@ -1,5 +1,7 @@
 """Shared fixtures: synthetic activities and a throwaway history database."""
 
+import sys
+
 import pytest
 
 from src import config
@@ -16,6 +18,34 @@ def _no_final_surge(monkeypatch):
 def _isolated_plan_archive(monkeypatch, tmp_path):
     """Keep the Final Surge plan archive out of the real project directory."""
     monkeypatch.setattr(config, "FINAL_SURGE_ARCHIVE_FILE", str(tmp_path / "fs_archive.json"))
+
+
+# Local state files in the project root. A developer machine has real copies
+# (tokens, caches, the history DB); a CI checkout does not. Tests must behave
+# the same on both, so every module-level copy of these paths is redirected.
+_LOCAL_STATE_PATHS = (
+    "TOKEN_FILE",
+    "GARMIN_TOKEN_DIR",
+    "ACTIVITIES_CACHE_FILE",
+    "GARMIN_CACHE_FILE",
+    "HISTORY_DB_FILE",
+    "COACH_MEMORY_DIR",
+    "WEATHER_CACHE_FILE",
+    "FINAL_SURGE_CACHE_FILE",
+)
+
+
+@pytest.fixture(autouse=True)
+def _isolated_local_state(monkeypatch, tmp_path_factory):
+    """Point every `from src.config import X_FILE` copy at a temp dir, not the real project files."""
+    # Separate from tmp_path so tests that list their own tmp_path stay exact.
+    state_dir = tmp_path_factory.mktemp("local_state")
+    for mod_name, mod in list(sys.modules.items()):
+        if mod is None or not (mod_name == "src" or mod_name.startswith("src.")):
+            continue
+        for name in _LOCAL_STATE_PATHS:
+            if hasattr(mod, name):
+                monkeypatch.setattr(mod, name, str(state_dir / name.lower()))
 
 
 def make_activity(act_id: int, date: str, sport: str = "Run", **extra) -> dict:

@@ -39,7 +39,7 @@ uv run python main.py --telegram-next-day  # Dispatch tomorrow's briefing to Tel
 uv run python main.py --telegram-weekly    # Dispatch weekly executive summary to Telegram
 
 # Testing & Code Quality
-uv run pytest                              # Run full test suite (543 tests, offline)
+uv run pytest                              # Run full test suite (550 tests, offline)
 uv run pytest tests/test_metrics.py        # Run single test module
 uv run pytest -k "test_classify_tsb"       # Run specific test pattern
 uv run ruff check                          # Lint codebase (config in pyproject.toml)
@@ -95,7 +95,7 @@ staminai/
 │   ├── index.html                # Dashboard + tabs + floating assistant chat drawer
 │   ├── styles.css                # Glassmorphic dark design system
 │   └── app.js                    # Interaction logic, Chart.js instances, chat client
-├── tests/                        # Offline pytest suite (543 unit tests)
+├── tests/                        # Offline pytest suite (550 unit tests)
 ├── docs/                         # Modular documentation (setup, config, analytics, AI assistant, api)
 ├── main.py                       # CLI root entry point
 ├── server.py                     # Web server root entry point

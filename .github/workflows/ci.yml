@@ -37,8 +37,11 @@ jobs:
       - name: Install dependencies
         run: uv sync --dev
 
-      - name: Check syntax & critical errors
-        run: uv run ruff check --select E9,F63,F7,F82
+      - name: Lint (full ruff config from pyproject.toml)
+        run: uv run ruff check
+
+      - name: Check frontend JavaScript syntax
+        run: node --check web/app.js
 
       - name: Run pytest test suite
         run: uv run pytest -v

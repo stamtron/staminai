@@ -76,6 +76,37 @@ _LAST_DISPATCH_FAILURE: dict[str, float] = {}
 _BOT_URL_TOKEN_RE = re.compile(r"/bot[^/\s]+/")
 
 
+def _load_activity_history(limit: int = 250, with_details: bool = False) -> tuple[list[dict], dict]:
+    """Read activities (and optionally details) from SQLite, falling back to the JSON cache.
+
+    The connection is always closed, and a broken cache file is logged rather
+    than silently treated as "no activities".
+    """
+    import json
+    import os
+
+    from src.config import ACTIVITIES_CACHE_FILE
+    from src.storage import activity_store
+
+    conn = activity_store.init_db()
+    try:
+        acts = activity_store.get_activities(conn, limit=limit)
+        details = activity_store.get_details(conn) if with_details else {}
+    finally:
+        conn.close()
+
+    if not acts and os.path.exists(ACTIVITIES_CACHE_FILE):
+        try:
+            with open(ACTIVITIES_CACHE_FILE) as f:
+                cached = json.load(f)
+            acts = cached.get("activities", [])
+            if with_details:
+                details = cached.get("details", {})
+        except (OSError, ValueError) as e:
+            logger.warning("Activity cache unreadable, ignoring: %s", e)
+    return acts, details
+
+
 def redact_token(value: Any) -> str:
     """
     Strip the bot token from any string (exception text, URLs, response bodies).
@@ -458,23 +489,9 @@ def handle_telegram_command(command_text: str, chat_id: str | None = None) -> st
 
     if cmd in ("/form", "/tsb", "form", "tsb", "/fitness", "fitness"):
         try:
-            import json
-            import os
-
             from src.analytics.metrics import calculate_fitness_fatigue
-            from src.config import ACTIVITIES_CACHE_FILE
-            from src.storage.activity_store import get_activities, init_db
 
-            conn = init_db()
-            acts = get_activities(conn, limit=250)
-            conn.close()
-
-            if not acts and os.path.exists(ACTIVITIES_CACHE_FILE):
-                try:
-                    with open(ACTIVITIES_CACHE_FILE) as f:
-                        acts = json.load(f).get("activities", [])
-                except Exception:
-                    acts = []
+            acts, _ = _load_activity_history(limit=250)
 
             if not acts:
                 return "ℹ️ Δεν βρέθηκαν δραστηριότητες για τον υπολογισμό Fitness/Fatigue/Form."
@@ -544,14 +561,11 @@ def handle_telegram_command(command_text: str, chat_id: str | None = None) -> st
         try:
             from src.analytics.compliance import evaluate_daily_compliance
             from src.integrations.plan_source import get_planned_workout_for_date
-            from src.storage.activity_store import get_activities, init_db
 
             w_info = get_planned_workout_for_date(t_date)
             planned_text = w_info.get("workout_text", "")
 
-            conn = init_db()
-            acts = get_activities(conn, limit=250)
-            conn.close()
+            acts, _ = _load_activity_history(limit=250)
 
             day_acts = [a for a in acts if (a.get("start_date_local") or "").startswith(t_date.isoformat())]
             comp = evaluate_daily_compliance(planned_text, day_acts)
@@ -609,23 +623,9 @@ def handle_telegram_command(command_text: str, chat_id: str | None = None) -> st
 
     if cmd in ("/stats", "stats", "/volume"):
         try:
-            import json
-            import os
-
             from src.analytics.metrics import calculate_acwr, process_activities_into_weeks
-            from src.config import ACTIVITIES_CACHE_FILE
-            from src.storage.activity_store import get_activities, init_db
 
-            conn = init_db()
-            acts = get_activities(conn, limit=200)
-            conn.close()
-
-            if not acts and os.path.exists(ACTIVITIES_CACHE_FILE):
-                try:
-                    with open(ACTIVITIES_CACHE_FILE) as f:
-                        acts = json.load(f).get("activities", [])
-                except Exception:
-                    acts = []
+            acts, _ = _load_activity_history(limit=200)
 
             if not acts:
                 return "ℹ️ Δεν βρέθηκαν καταγεγραμμένες δραστηριότητες."
@@ -666,26 +666,9 @@ def handle_telegram_command(command_text: str, chat_id: str | None = None) -> st
 
     if cmd in ("/gear", "/shoes", "shoes", "gear"):
         try:
-            import json
-            import os
-
             from src.analytics.gear import extract_gear_summary
-            from src.config import ACTIVITIES_CACHE_FILE
-            from src.storage.activity_store import get_activities, get_details, init_db
 
-            conn = init_db()
-            acts = get_activities(conn, limit=250)
-            details = get_details(conn)
-            conn.close()
-
-            if not acts and os.path.exists(ACTIVITIES_CACHE_FILE):
-                try:
-                    with open(ACTIVITIES_CACHE_FILE) as f:
-                        cached = json.load(f)
-                        acts = cached.get("activities", [])
-                        details = cached.get("details", {})
-                except Exception:
-                    acts, details = [], {}
+            acts, details = _load_activity_history(limit=250, with_details=True)
 
             summary = extract_gear_summary(acts, details=details)
             if not summary:
@@ -887,32 +870,15 @@ def build_weekly_summary(week_key: str | None = None) -> tuple[str, dict]:
     - Weekly Garmin biometrics (sleep, HRV, RHR) and baseline comparison
     - Gear alert warnings (shoes approaching retirement)
     """
-    import json
-    import os
-
     from src.analytics.gear import extract_gear_summary
     from src.analytics.metrics import (
         calculate_acwr,
         calculate_fitness_fatigue,
         process_activities_into_weeks,
     )
-    from src.config import ACTIVITIES_CACHE_FILE
     from src.integrations.garmin import _load_garmin_cache, compute_biometric_baselines
-    from src.storage.activity_store import get_activities, get_details, init_db
 
-    conn = init_db()
-    acts = get_activities(conn, limit=250)
-    details = get_details(conn)
-    conn.close()
-
-    if not acts and os.path.exists(ACTIVITIES_CACHE_FILE):
-        try:
-            with open(ACTIVITIES_CACHE_FILE) as f:
-                c = json.load(f)
-                acts = c.get("activities", [])
-                details = c.get("details", {})
-        except Exception:
-            pass
+    acts, details = _load_activity_history(limit=250, with_details=True)
 
     weeks = process_activities_into_weeks(acts)
     sorted_keys = sorted(weeks.keys())

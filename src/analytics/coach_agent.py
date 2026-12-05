@@ -115,7 +115,7 @@ from src.storage.chat_store import (
     new_session_id,
     purge_expired_sessions,
 )
-from src.timeutil import today_local
+from src.timeutil import today_local, week_progress
 
 # How many activities the tools read. Generous because the questions worth asking
 # ("how was my run volume last month?") span far more than a dashboard page, and
@@ -326,36 +326,23 @@ def _week_brief(week: dict, acwr: dict | None = None) -> dict:
             "label": acwr_label(acwr.get("status")),
         }
 
-    today = today_local()
-    try:
-        mon_str = week.get("week_monday", "")
-        sun_str = week.get("week_sunday", "")
-        if mon_str and sun_str:
-            mon = date.fromisoformat(str(mon_str)[:10])
-            sun = date.fromisoformat(str(sun_str)[:10])
-            if mon <= today <= sun:
-                day_names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-                current_day = day_names[today.weekday()]
-                elapsed = today.weekday() + 1
-                remaining = 7 - elapsed
-                brief["is_in_progress"] = True
-                brief["current_day_of_week"] = current_day
-                brief["days_completed"] = elapsed
-                brief["days_remaining"] = remaining
-                brief["progress_note"] = (
-                    f"IN-PROGRESS WEEK: Today is {current_day} (day {elapsed} of 7). "
-                    f"Volume ({brief['total_time']}, {brief['run_km']}km run, {brief['bike_km']}km bike, {brief['swim_m']}m swim) "
-                    f"and Relative Effort ({brief['total_relative_effort']}) represent partial-week progress so far, NOT a completed week. "
-                    f"Do not assume the athlete undertrained or dropped volume."
-                )
-            elif today > sun:
-                brief["is_in_progress"] = False
-                brief["progress_note"] = "COMPLETED WEEK (all 7 days finished)."
-            else:
-                brief["is_in_progress"] = False
-                brief["progress_note"] = "FUTURE WEEK."
-    except Exception:
-        pass
+    progress = week_progress(week.get("week_monday"), week.get("week_sunday"))
+    if progress is not None:
+        brief["is_in_progress"] = progress.is_in_progress
+        if progress.is_in_progress:
+            brief["current_day_of_week"] = progress.weekday_name
+            brief["days_completed"] = progress.days_completed
+            brief["days_remaining"] = progress.days_remaining
+            brief["progress_note"] = (
+                f"IN-PROGRESS WEEK: Today is {progress.weekday_name} (day {progress.days_completed} of 7). "
+                f"Volume ({brief['total_time']}, {brief['run_km']}km run, {brief['bike_km']}km bike, {brief['swim_m']}m swim) "
+                f"and Relative Effort ({brief['total_relative_effort']}) represent partial-week progress so far, NOT a completed week. "
+                f"Do not assume the athlete undertrained or dropped volume."
+            )
+        elif progress.phase == "completed":
+            brief["progress_note"] = "COMPLETED WEEK (all 7 days finished)."
+        else:
+            brief["progress_note"] = "FUTURE WEEK."
 
     return brief
 
