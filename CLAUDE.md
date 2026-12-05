@@ -1,6 +1,6 @@
 # CLAUDE.md — StaminAI Development & Agent Guide
 
-This file provides guidance and key instructions for Claude (and Claude Code CLI) working on the **StaminAI** (`strava_to_google_sheet`) repository.
+This file provides guidance and key instructions for Claude (and Claude Code CLI) working on the **StaminAI** (`staminai`) repository.
 
 ---
 
@@ -51,7 +51,7 @@ node --check web/app.js                    # Validate frontend JavaScript syntax
 ## 🏗️ Architecture & Core Modules
 
 ```
-strava_to_google_sheet/
+staminai/
 ├── src/
 │   ├── config.py                 # Central configuration, env tunables, path constants
 │   ├── formatting.py             # Duration/pace formatters, distance_and_speed

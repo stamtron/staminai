@@ -1,6 +1,6 @@
 # 🤖 AGENTS.md — StaminAI: Adaptive Endurance & Recovery Platform
 
-This document serves as the primary technical guide for AI agents and developers working on the **StaminAI** (`strava_to_google_sheet`) repository.
+This document serves as the primary technical guide for AI agents and developers working on the **StaminAI** (`staminai`) repository.
 
 ---
 
@@ -15,7 +15,7 @@ It carries a **local SQLite history store** (paginated Strava backfill), a **run
 ## 🏗️ Architecture & Module Organization
 
 ```
-strava_to_google_sheet/
+staminai/
 ├── src/                          # Core backend package
 │   ├── config.py                 # Centralized configuration & environment variables
 │   ├── formatting.py             # Duration/pace formatting & sport data corrections
@@ -94,14 +94,14 @@ strava_to_google_sheet/
 
 ## 🔑 Key Backend Components
 
-1. **[`src/config.py`](file:///Users/anastasios.stamoulak/Documents/strava_to_google_sheet/src/config.py)**
+1. **[`src/config.py`](file:///Users/anastasios.stamoulak/Documents/staminai/src/config.py)**
    - Centralizes project constants, token paths, and `.env` loading.
    - All tunables are env-overridable through `_env_int` / `_env_float` / `_env_list` / `_env_bool`
      helpers that fall back to the default on malformed input. Anything a reviewer
      would call a magic number (HR max/rest, the swim divisor, the indoor-bike
      speed, ACWR window sizes, cache TTLs, Gemini model names, Telegram tokens, shoe wear limits,
      cross-training volume shares, risk-based run retention multipliers, weather brief thresholds,
-     and webhook security tokens) lives here, not inline at the call site. See [`.env.example`](file:///Users/anastasios.stamoulak/Documents/strava_to_google_sheet/.env.example)
+     and webhook security tokens) lives here, not inline at the call site. See [`.env.example`](file:///Users/anastasios.stamoulak/Documents/staminai/.env.example)
      for the documented list.
    - Owns the local-state paths too: `HISTORY_DB_FILE` (`.training_history.db`, the
      activity **and** chat store), `COACH_MEMORY_DIR` (`.coach_memory/`), and
@@ -116,7 +116,7 @@ strava_to_google_sheet/
      (8000) — the OAuth callback listener blocks its thread, so sharing the
      dashboard's port deadlocks the flow.
 
-2. **[`src/formatting.py`](file:///Users/anastasios.stamoulak/Documents/strava_to_google_sheet/src/formatting.py)**
+2. **[`src/formatting.py`](file:///Users/anastasios.stamoulak/Documents/staminai/src/formatting.py)**
    - Single home for duration and pace formatting, in both English (`format_duration`,
      `format_pace`) and Greek (`format_duration_el`, `format_duration_short_el`,
      `format_pace(..., greek=True)`). Do not reintroduce local copies in `main.py`
@@ -130,7 +130,7 @@ strava_to_google_sheet/
    - `is_indoor_ride(act)` treats a ride as indoor only when it is trainer-flagged
      *and* reports ~zero distance; a trainer that does report distance keeps it.
 
-3. **[`src/integrations/strava.py`](file:///Users/anastasios.stamoulak/Documents/strava_to_google_sheet/src/integrations/strava.py)**
+3. **[`src/integrations/strava.py`](file:///Users/anastasios.stamoulak/Documents/staminai/src/integrations/strava.py)**
    - Manages Strava OAuth2 browser authorization, token caching in `token.json`, and automatic token refreshes.
      Refresh runs under a lock so concurrent requests don't race and burn the
      single-use refresh token; the token file is written atomically (`write_json_atomic`).
@@ -142,7 +142,7 @@ strava_to_google_sheet/
      `DetailsResult` (a dict) whose `.incomplete` flag tells callers that some
      activities' details failed to load (re-run later to fill them in).
 
-4. **[`src/integrations/strava_backfill.py`](file:///Users/anastasios.stamoulak/Documents/strava_to_google_sheet/src/integrations/strava_backfill.py)**
+4. **[`src/integrations/strava_backfill.py`](file:///Users/anastasios.stamoulak/Documents/staminai/src/integrations/strava_backfill.py)**
    - `backfill_all` pages `fetch_activities` until a short/empty page, writing each
      page into the SQLite store before requesting the next, and persisting the page
      cursor to `sync_state` so an interrupted import resumes instead of restarting.
@@ -151,7 +151,7 @@ strava_to_google_sheet/
      `STRAVA_BACKFILL_MAX_PAGES` is a runaway guard, not a real limit.
    - `sync_recent` is the cheap incremental path used on normal dashboard loads.
 
-5. **[`src/integrations/garmin.py`](file:///Users/anastasios.stamoulak/Documents/strava_to_google_sheet/src/integrations/garmin.py)**
+5. **[`src/integrations/garmin.py`](file:///Users/anastasios.stamoulak/Documents/staminai/src/integrations/garmin.py)**
    - Connects to Garmin Connect using credentials from `.env` (`GARMIN_EMAIL`, `GARMIN_PASSWORD`).
    - Caches session tokens in `.garmin_tokens/` to prevent repeated logins.
    - Queries daily sleep seconds (including daytime naps), resting heart rate (RHR), and overnight HRV for any week range.
@@ -166,7 +166,7 @@ strava_to_google_sheet/
    - `assess_workout_readiness` returns an `advice_key` and a structured
      `substitute_option`; the text is rendered by `status_labels`.
 
-6. **[`src/integrations/final_surge.py`](file:///Users/anastasios.stamoulak/Documents/strava_to_google_sheet/src/integrations/final_surge.py)** & **[`plan_source.py`](file:///Users/anastasios.stamoulak/Documents/strava_to_google_sheet/src/integrations/plan_source.py)**
+6. **[`src/integrations/final_surge.py`](file:///Users/anastasios.stamoulak/Documents/staminai/src/integrations/final_surge.py)** & **[`plan_source.py`](file:///Users/anastasios.stamoulak/Documents/staminai/src/integrations/plan_source.py)**
    - The Final Surge private iCal feed (`FINAL_SURGE_ICAL_URL`, from Final Surge →
      Settings → Calendar Sync) is the **only** plan source: compliance, Telegram briefs,
      the coach's `preview_next_workout` tool and the Garmin workout push all read it.
@@ -178,7 +178,7 @@ strava_to_google_sheet/
    - Without the URL, lookups return `found=False` with a "not configured" reason.
      The feed URL is a secret — never log it.
 
-7. **[`src/analytics/metrics.py`](file:///Users/anastasios.stamoulak/Documents/strava_to_google_sheet/src/analytics/metrics.py)**
+7. **[`src/analytics/metrics.py`](file:///Users/anastasios.stamoulak/Documents/staminai/src/analytics/metrics.py)**
    - Extracts Strava Relative Effort (`suffer_score`) or computes HR-based TRIMP stress from `HR_MAX`/`HR_REST`.
    - Computes **ACWR** as the current week's load over the mean of the
      `ACWR_CHRONIC_WEEKS` weeks *preceding* it. The current week is excluded from
@@ -208,7 +208,7 @@ strava_to_google_sheet/
      with `effort_key="run_relative_effort"` — a parameter, not a second function,
      so the exclude-the-current-week invariant can only be implemented once.
 
-8. **[`src/analytics/durability.py`](file:///Users/anastasios.stamoulak/Documents/strava_to_google_sheet/src/analytics/durability.py)**
+8. **[`src/analytics/durability.py`](file:///Users/anastasios.stamoulak/Documents/staminai/src/analytics/durability.py)**
    - The run-injury engine, and entirely deterministic: `run_ramp_rate` (week-over-week
      calendar-week run km vs `RUN_RAMP_SAFE_PCT`), `run_spacing_profile` (consecutive run days,
      longest gap), `long_run_share`, `training_monotony_and_strain` (Foster monotony
@@ -224,7 +224,7 @@ strava_to_google_sheet/
    - Same presentation invariant as `metrics.py`: machine-readable `severity`,
      `risk_level`, and `key` strings only — no colours, prose, or emoji.
 
-9. **[`src/analytics/ai_coach.py`](file:///Users/anastasios.stamoulak/Documents/strava_to_google_sheet/src/analytics/ai_coach.py)**
+9. **[`src/analytics/ai_coach.py`](file:///Users/anastasios.stamoulak/Documents/staminai/src/analytics/ai_coach.py)**
    - Generates qualitative AI feedback and readiness scoring, trying each entry of `GEMINI_MODELS` in order, with sports-science heuristic fallbacks.
    - Computes Peter Riegel race finish time predictions for 5K, 10K, 21.1K, and 42.2K,
      in two modes: `pb` calibrates from the `ATHLETE_PB_*` race results, `training`
@@ -235,7 +235,7 @@ strava_to_google_sheet/
      rolling basis. A 404 like `models/... is no longer available` is fixed by setting
      `GEMINI_MODELS` in `.env`, not by editing code.
 
-10. **[`src/analytics/coach_agent.py`](file:///Users/anastasios.stamoulak/Documents/strava_to_google_sheet/src/analytics/coach_agent.py)**
+10. **[`src/analytics/coach_agent.py`](file:///Users/anastasios.stamoulak/Documents/staminai/src/analytics/coach_agent.py)**
     - The conversational assistant behind `POST /api/ai/chat`, built on plain
       `google-genai` `client.chats` with `automatic_function_calling` — deliberately
       **not** Google ADK, whose session service and dev UI duplicate what the
@@ -262,7 +262,7 @@ strava_to_google_sheet/
     - `extract_session_facts` is the end-of-conversation pass; `list_remembered_facts`
       and `forget_remembered_fact` back the drawer's 🧠 inspector.
 
-11. **[`src/analytics/coach_memory.py`](file:///Users/anastasios.stamoulak/Documents/strava_to_google_sheet/src/analytics/coach_memory.py)**
+11. **[`src/analytics/coach_memory.py`](file:///Users/anastasios.stamoulak/Documents/staminai/src/analytics/coach_memory.py)**
     - `get_memory()` returns whichever backend `COACH_MEMORY_BACKEND` selects:
       `ChromaMemory` here (semantic recall, one embedding request per write and per
       turn) or `SqliteMemory` from `storage/chat_store.py` (keyword overlap, free and
@@ -279,7 +279,7 @@ strava_to_google_sheet/
       the query didn't match them — displacing the weakest hits if recall is already
       full — so a safety-relevant fact is never crowded out.
 
-12. **[`src/storage/activity_store.py`](file:///Users/anastasios.stamoulak/Documents/strava_to_google_sheet/src/storage/activity_store.py)**
+12. **[`src/storage/activity_store.py`](file:///Users/anastasios.stamoulak/Documents/staminai/src/storage/activity_store.py)**
     - SQLite at `HISTORY_DB_FILE`, stdlib only. The full Strava summary is stored as
       a JSON `payload` column rather than a column per field: that stays
       forward-compatible with Strava's schema changes and avoids a migration each
@@ -289,7 +289,7 @@ strava_to_google_sheet/
       `upsert_details` use `ON CONFLICT(id) DO UPDATE`, so re-running a backfill is
       safe. `get_sync_state` / `set_sync_state` hold the watermarks and backfill cursor.
 
-13. **[`src/storage/chat_store.py`](file:///Users/anastasios.stamoulak/Documents/strava_to_google_sheet/src/storage/chat_store.py)**
+13. **[`src/storage/chat_store.py`](file:///Users/anastasios.stamoulak/Documents/staminai/src/storage/chat_store.py)**
     - Chat sessions and transcripts in the same SQLite file. History is on disk, not
       in process memory, because `server.py` runs uvicorn with `reload=True` — any
       code edit would otherwise wipe a live conversation mid-thread.
@@ -300,7 +300,7 @@ strava_to_google_sheet/
     - `SqliteMemory` is the default fact store, recalling by keyword overlap via
       `_words`.
 
-14. **[`src/integrations/garmin_workouts.py`](file:///Users/anastasios.stamoulak/Documents/strava_to_google_sheet/src/integrations/garmin_workouts.py)**
+14. **[`src/integrations/garmin_workouts.py`](file:///Users/anastasios.stamoulak/Documents/staminai/src/integrations/garmin_workouts.py)**
     - Extracts coach's natural Greek training prescriptions from the Final Surge plan,
       filtering strictly for Running and Cycling sessions.
     - Uses Gemini LLM structured parsing (with regex heuristic fallback) to translate
@@ -313,7 +313,7 @@ strava_to_google_sheet/
     - Per-workout results report `skipped_past` / `skipped_duplicate` statuses; if
       scheduling fails after upload, the orphaned workout is deleted.
 
-15. **[`src/integrations/telegram.py`](file:///Users/anastasios.stamoulak/Documents/strava_to_google_sheet/src/integrations/telegram.py)**
+15. **[`src/integrations/telegram.py`](file:///Users/anastasios.stamoulak/Documents/staminai/src/integrations/telegram.py)**
     - Telegram Bot API integration delivering training alerts, interactive bot commands, daily workout briefs, and weekly executive summaries.
     - `build_daily_brief`: centralized daily brief compiler shared across Telegram dispatch, REST preview endpoints, and the CLI. Reads coach prescriptions from the Final Surge plan (`plan_source`), enriches them with Open-Meteo Athens weather, computes thermal/wind pace adjustments, pairs with daily Garmin recovery biometrics and an AI tip, and formats a clean Markdown brief.
     - `build_weekly_summary`: executive weekly summary compiler aggregating multi-sport volumes, ACWR sweet-spot status, Banister CTL/ATL/TSB form, Garmin health averages & baseline deviations, and shoe wear retirement warnings.
@@ -329,7 +329,7 @@ strava_to_google_sheet/
       `/stats`, `/gear`, `/coach`) for direct two-way interactions with the athlete.
       `/sync` stores the latest 30 Strava activities in the local history store.
 
-16. **[`src/integrations/weather.py`](file:///Users/anastasios.stamoulak/Documents/strava_to_google_sheet/src/integrations/weather.py)**
+16. **[`src/integrations/weather.py`](file:///Users/anastasios.stamoulak/Documents/staminai/src/integrations/weather.py)**
     - Open-Meteo REST integration for Athens, Greece (or configured coordinates).
     - Queries daily historical and 7-day forecast weather: min/max temperature,
       apparent (feels-like) temperature, precipitation sums & probability, max wind speed,
@@ -337,7 +337,7 @@ strava_to_google_sheet/
     - Caches responses in `.weather_cache.json` (`WEATHER_CACHE_TTL` = 3 hours); past dates
       remain indefinitely cached to conserve bandwidth.
 
-17. **[`src/analytics/compliance.py`](file:///Users/anastasios.stamoulak/Documents/strava_to_google_sheet/src/analytics/compliance.py)**
+17. **[`src/analytics/compliance.py`](file:///Users/anastasios.stamoulak/Documents/staminai/src/analytics/compliance.py)**
     - Workout plan vs. actual execution compliance engine.
     - Parses coach's Greek plan text into structured targets (sport, target distance,
       target duration, target pace/power).
@@ -348,7 +348,7 @@ strava_to_google_sheet/
       each match carries `pace_unit` (`per_km` / `per_100m`). No `summary` prose is
       returned — callers use `status_labels.compliance_summary`.
 
-18. **[`src/analytics/gear.py`](file:///Users/anastasios.stamoulak/Documents/strava_to_google_sheet/src/analytics/gear.py)**
+18. **[`src/analytics/gear.py`](file:///Users/anastasios.stamoulak/Documents/staminai/src/analytics/gear.py)**
     - Aggregates cumulative mileage and session counts per `gear_id` from Strava activity
       histories and details. Gear type comes from the Strava id prefix (`g…` shoes,
       `b…` bikes), not from the activity's sport.
@@ -356,7 +356,7 @@ strava_to_google_sheet/
       prevent midsole deadening and related impact injuries.
     - Backs the `GET /api/gear` endpoint and the glassmorphic Equipment Monitor card in the Weekly tab.
 
-19. **[`src/analytics/weather_pace.py`](file:///Users/anastasios.stamoulak/Documents/strava_to_google_sheet/src/analytics/weather_pace.py)**
+19. **[`src/analytics/weather_pace.py`](file:///Users/anastasios.stamoulak/Documents/staminai/src/analytics/weather_pace.py)**
     - Thermal and aerodynamic running pace correction engine.
     - Calculates physiological cardiac drift pace penalties above 15°C and headwind
       penalties above 18 km/h, ensuring target Zone 2 metabolic stimulus is maintained
@@ -364,7 +364,7 @@ strava_to_google_sheet/
     - Returns `heat_impact` / `wind_impact` keys and `advice_keys`; bands are
       `WEATHER_HEAT_BANDS` / `WEATHER_WIND_BANDS` in config.
 
-20. **[`src/api/`](file:///Users/anastasios.stamoulak/Documents/strava_to_google_sheet/src/api/)**
+20. **[`src/api/`](file:///Users/anastasios.stamoulak/Documents/staminai/src/api/)**
     - `server.py` builds the app (lifespan Telegram worker, CORS, `verify_client`) and
       mounts one `APIRouter` per feature from `routes/`: `dashboard.py` (health, activities,
       dashboard, performance, weather, durability), `strava.py` (webhook, sync, history),

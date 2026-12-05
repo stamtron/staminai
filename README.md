@@ -2,7 +2,7 @@
 
 > Intelligent multi-sport analytics, biometrics synchronization, and a conversational AI data assistant for runners, cyclists, and triathletes.
 
-[![CI](https://github.com/stamtron/strava_to_google_sheet/actions/workflows/ci.yml/badge.svg)](https://github.com/stamtron/strava_to_google_sheet/actions/workflows/ci.yml)
+[![CI](https://github.com/stamtron/staminai/actions/workflows/ci.yml/badge.svg)](https://github.com/stamtron/staminai/actions/workflows/ci.yml)
 
 **StaminAI** automatically unifies workout telemetry from **Strava** and 24/7 health biometrics from **Garmin Connect** (Sleep, Resting HR, overnight HRV, Body Battery) with your **Final Surge** training plan and a local **SQLite** activity history, while providing a modern glassmorphic **FastAPI + Chart.js web dashboard** and a conversational **StaminAI Assistant (Gemini)** that helps you understand your data, with sports-science durability tools, weather-aware pacing, grounded web search, and persistent memory.
 
@@ -33,8 +33,8 @@
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/stamtron/strava_to_google_sheet.git
-cd strava_to_google_sheet
+git clone https://github.com/stamtron/staminai.git
+cd staminai
 
 # 2. Install dependencies (creates virtual environment automatically)
 uv sync
@@ -85,7 +85,7 @@ Detailed documentation is organized in the [`docs/`](docs/) directory:
 ## 📁 Repository Overview
 
 ```
-strava_to_google_sheet/
+staminai/
 ├── src/                          # Core backend package
 │   ├── config.py                 # Centralized configuration & environment variables
 │   ├── formatting.py             # Duration/pace formatting & sport data corrections

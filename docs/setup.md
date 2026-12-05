@@ -21,8 +21,8 @@ This guide walks you through setting up StaminAI, configuring all external servi
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/stamtron/strava_to_google_sheet.git
-cd strava_to_google_sheet
+git clone https://github.com/stamtron/staminai.git
+cd staminai
 
 # 2. Install dependencies (creates virtual environment automatically)
 uv sync
