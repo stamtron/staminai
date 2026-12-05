@@ -21,7 +21,6 @@ from garminconnect.workout import (
     RunningWorkout,
     SportType,
     StepType,
-    TargetType,
     WorkoutSegment,
 )
 
@@ -36,6 +35,16 @@ from src.integrations.garmin import get_garmin_client
 from src.timeutil import today_local
 
 logger = logging.getLogger(__name__)
+
+# Garmin Connect workoutTargetTypeId wire values. Defined here rather than taken
+# from garminconnect.workout.TargetType, whose attribute names changed between
+# releases (0.3.2: SPEED/POWER/HEART_RATE; 0.3.11: SPEED_ZONE/POWER_ZONE/...),
+# while the IDs Garmin's API expects stayed the same.
+_TARGET_NO_TARGET = 1
+_TARGET_POWER_ZONE = 2
+_TARGET_CADENCE = 3
+_TARGET_HEART_RATE_ZONE = 4
+_TARGET_SPEED_ZONE = 5
 
 _GARMIN_PUSH_SPORTS = frozenset({"running", "cycling", "brick"})
 _DAY_NAMES_EL = ["Δευτέρα", "Τρίτη", "Τετάρτη", "Πέμπτη", "Παρασκευή", "Σάββατο", "Κυριακή"]
@@ -524,11 +533,11 @@ def build_garmin_workout_object(parsed: dict[str, Any]) -> RunningWorkout | Cycl
     }
 
     target_type_map = {
-        "speed": (TargetType.SPEED, "speed.zone"),
-        "power": (TargetType.POWER, "power.zone"),
-        "heart_rate": (TargetType.HEART_RATE, "heart.rate.zone"),
-        "cadence": (TargetType.CADENCE, "cadence"),
-        "no_target": (TargetType.NO_TARGET, "no.target"),
+        "speed": (_TARGET_SPEED_ZONE, "speed.zone"),
+        "power": (_TARGET_POWER_ZONE, "power.zone"),
+        "heart_rate": (_TARGET_HEART_RATE_ZONE, "heart.rate.zone"),
+        "cadence": (_TARGET_CADENCE, "cadence"),
+        "no_target": (_TARGET_NO_TARGET, "no.target"),
     }
 
     executable_steps: list[ExecutableStep] = []
@@ -542,7 +551,7 @@ def build_garmin_workout_object(parsed: dict[str, Any]) -> RunningWorkout | Cycl
 
         st_id, st_key = step_type_map.get(s_type_key, (StepType.INTERVAL, "interval"))
         ct_id, ct_key = condition_type_map.get(c_type_key, (ConditionType.TIME, "time"))
-        tt_id, tt_key = target_type_map.get(t_type_key, (TargetType.NO_TARGET, "no.target"))
+        tt_id, tt_key = target_type_map.get(t_type_key, (_TARGET_NO_TARGET, "no.target"))
 
         step_kwargs: dict[str, Any] = {
             "stepOrder": s_order,
@@ -581,7 +590,7 @@ def build_garmin_workout_object(parsed: dict[str, Any]) -> RunningWorkout | Cycl
                 stepType={"stepTypeId": StepType.INTERVAL, "stepTypeKey": "interval", "displayOrder": 3},
                 endCondition={"conditionTypeId": ConditionType.TIME, "conditionTypeKey": "time", "displayOrder": 2, "displayable": True},
                 endConditionValue=float(est_sec),
-                targetType={"workoutTargetTypeId": TargetType.NO_TARGET, "workoutTargetTypeKey": "no.target", "displayOrder": 1},
+                targetType={"workoutTargetTypeId": _TARGET_NO_TARGET, "workoutTargetTypeKey": "no.target", "displayOrder": 1},
             )
         )
 

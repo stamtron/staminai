@@ -91,6 +91,9 @@ def test_api_gear_and_performance_endpoints(monkeypatch):
         "details": {},
     }
     monkeypatch.setattr("src.api.routes.training.load_cache", lambda: fake_cache)
+    # /api/performance reads through activity_data.get_summaries; without this the
+    # test falls through to the real on-disk cache (or Strava, 401, on a clean CI box).
+    monkeypatch.setattr("src.api.activity_data.load_cache", lambda: fake_cache)
 
     client = TestClient(app)
 
