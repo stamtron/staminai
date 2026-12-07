@@ -14,6 +14,7 @@ from src.analytics.metrics import (
     calculate_fitness_fatigue,
     calculate_hr_zones,
     calculate_polarized_distribution,
+    calculate_threshold_zones,
     process_activities_into_weeks,
 )
 from src.analytics.sport_trends import sport_trends
@@ -25,6 +26,7 @@ from src.api.activity_data import (
     read_history,
 )
 from src.api.deps import internal_error
+from src.api.routes.training import goal_paces_payload
 from src.config import (
     ATHLETE_GOAL_RACES,
     DECOUPLING_TREND_MAX_RUNS,
@@ -119,6 +121,8 @@ def get_dashboard_data(count: int = Query(200, ge=1, le=500)):
         analytics = {
             "performance": calculate_fitness_fatigue(summaries),
             "hr_zones": calculate_hr_zones(hr_max=HR_MAX, hr_rest=HR_REST),
+            "threshold_zones": calculate_threshold_zones(),
+            "goal_paces": goal_paces_payload(),
             "predictions": predict_race_performances(summaries),
             "triathlon": predict_triathlon_performances(activities=summaries, use_race_pb=False),
             "triathlon_pb": predict_triathlon_performances(activities=summaries, use_race_pb=True),

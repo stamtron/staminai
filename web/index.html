@@ -14,7 +14,7 @@
       if (light) document.documentElement.setAttribute("data-theme", "light");
     })();
   </script>
-  <link rel="stylesheet" href="/static/styles.css?v=5.0">
+  <link rel="stylesheet" href="/static/styles.css?v=5.3">
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" crossorigin="anonymous"></script>
 </head>
 <body>
@@ -68,6 +68,9 @@
       </button>
       <button id="tabProgressionBtn" class="tab-btn">
         <span>📈 Long-Term Progression & Load (Multi-Week)</span>
+      </button>
+      <button id="tabCalculatorsBtn" class="tab-btn">
+        <span>🧮 Calculators</span>
       </button>
     </div>
 
@@ -512,6 +515,164 @@ Click "Generate AI Feedback" for an analysis of your week's data, with points wo
       </div>
     </div>
 
+    <!-- VIEW 4: Calculators (pure client-side conversions) -->
+    <div id="calculatorsView" class="calculators-section">
+      <div class="calculators-grid">
+
+        <!-- Treadmill Pace Converter -->
+        <div class="glass-panel ai-card calc-card">
+          <div class="ai-header">
+            <h3>🏃 Treadmill Pace Converter</h3>
+            <span class="bio-badge">min/km → km/h</span>
+          </div>
+          <div class="calc-row">
+            <label for="treadmillPaceInput">Pace (/km)</label>
+            <input id="treadmillPaceInput" class="calc-input" type="text" inputmode="decimal" placeholder="4:50" autocomplete="off">
+            <span id="treadmillSpeedOut" class="calc-out">— km/h</span>
+          </div>
+          <table class="predictions-table">
+            <thead><tr><th>Pace (/km)</th><th>Treadmill Speed</th></tr></thead>
+            <tbody id="treadmillBody"></tbody>
+          </table>
+        </div>
+
+        <!-- Treadmill Incline Adjustment -->
+        <div class="glass-panel ai-card calc-card">
+          <div class="ai-header">
+            <h3>⛰️ Treadmill Incline Adjustment</h3>
+            <span class="bio-badge">Equivalent flat pace</span>
+          </div>
+          <div class="calc-row">
+            <label for="inclineSpeedInput">Speed (km/h)</label>
+            <input id="inclineSpeedInput" class="calc-input" type="text" inputmode="decimal" value="12">
+            <label for="inclineGradeInput">Incline (%)</label>
+            <input id="inclineGradeInput" class="calc-input" type="text" inputmode="decimal" value="1">
+          </div>
+          <div class="calc-result-grid">
+            <div><div class="calc-label">Treadmill pace</div><div id="inclineBeltPace" class="calc-out">—</div></div>
+            <div><div class="calc-label">Equivalent flat effort</div><div id="inclineFlatPace" class="calc-out">—</div></div>
+          </div>
+          <p class="calc-note">Uses the ACSM running equation (each 1% grade ≈ +4.5% effort). A 1% incline roughly offsets the missing air resistance compared with running outdoors.</p>
+        </div>
+
+        <!-- Race Pace / Finish Time -->
+        <div class="glass-panel ai-card calc-card">
+          <div class="ai-header">
+            <h3>🏁 Race Pace & Finish Time</h3>
+            <span class="bio-badge">Edit either field</span>
+          </div>
+          <div class="calc-row">
+            <label for="raceDistSelect">Distance</label>
+            <select id="raceDistSelect" class="calc-input calc-select">
+              <option value="5">5K</option>
+              <option value="10">10K</option>
+              <option value="21.0975" selected>Half (21.1K)</option>
+              <option value="42.195">Marathon (42.2K)</option>
+              <option value="custom">Custom…</option>
+            </select>
+            <input id="raceDistCustom" class="calc-input" type="text" inputmode="decimal" placeholder="km" style="display: none;">
+          </div>
+          <div class="calc-row">
+            <label for="raceTimeInput">Finish time</label>
+            <input id="raceTimeInput" class="calc-input calc-input-wide" type="text" placeholder="1:45:00" autocomplete="off">
+            <label for="racePaceInput">Pace (/km)</label>
+            <input id="racePaceInput" class="calc-input" type="text" inputmode="decimal" placeholder="4:59" autocomplete="off">
+          </div>
+          <table class="predictions-table">
+            <thead><tr><th>Split</th><th>Elapsed</th></tr></thead>
+            <tbody id="raceSplitsBody"></tbody>
+          </table>
+        </div>
+
+        <!-- Swim Pace -->
+        <div class="glass-panel ai-card calc-card">
+          <div class="ai-header">
+            <h3>🏊 Swim Pace</h3>
+            <span class="bio-badge">/100 m</span>
+          </div>
+          <div class="calc-row">
+            <label for="swimDistSelect">Distance</label>
+            <select id="swimDistSelect" class="calc-input calc-select">
+              <option value="400">400 m</option>
+              <option value="750">750 m (Sprint)</option>
+              <option value="1500">1500 m (Olympic)</option>
+              <option value="1900" selected>1900 m (70.3)</option>
+              <option value="3800">3800 m (Full)</option>
+              <option value="custom">Custom…</option>
+            </select>
+            <input id="swimDistCustom" class="calc-input" type="text" inputmode="numeric" placeholder="m" style="display: none;">
+          </div>
+          <div class="calc-row">
+            <label for="swimTimeInput">Swim time</label>
+            <input id="swimTimeInput" class="calc-input calc-input-wide" type="text" placeholder="38:00" autocomplete="off">
+            <label for="swimPaceInput">Pace (/100 m)</label>
+            <input id="swimPaceInput" class="calc-input" type="text" inputmode="decimal" placeholder="2:00" autocomplete="off">
+          </div>
+          <table class="predictions-table">
+            <thead><tr><th>Split</th><th>Elapsed</th></tr></thead>
+            <tbody id="swimSplitsBody"></tbody>
+          </table>
+        </div>
+
+        <!-- Heart-Rate Zones -->
+        <div class="glass-panel ai-card calc-card">
+          <div class="ai-header">
+            <h3>❤️ Heart-Rate Zones</h3>
+            <span id="hrZonesBadge" class="bio-badge">Karvonen</span>
+          </div>
+          <table class="predictions-table">
+            <thead><tr><th>Zone</th><th>Heart Rate</th><th>Purpose</th></tr></thead>
+            <tbody id="hrZonesBody"><tr><td colspan="3">Loading…</td></tr></tbody>
+          </table>
+          <p class="calc-note">Heart-rate reserve zones from your configured HR max and resting HR (<code>HR_MAX</code> / <code>HR_REST</code>).</p>
+        </div>
+
+        <!-- Threshold Zones (Friel: LTHR + threshold pace) -->
+        <div class="glass-panel ai-card calc-card">
+          <div class="ai-header">
+            <h3>🎯 Threshold Zones</h3>
+            <span id="thresholdBadge" class="bio-badge">LTHR • Pace</span>
+          </div>
+          <table class="predictions-table">
+            <thead><tr><th>Zone</th><th>Heart Rate</th><th>Pace (/km)</th></tr></thead>
+            <tbody id="thresholdZonesBody"><tr><td colspan="3">Loading…</td></tr></tbody>
+          </table>
+          <p class="calc-note">Friel run zones anchored on lactate-threshold HR (<code>LTHR</code>) and threshold pace (<code>THRESHOLD_PACE_SEC_KM</code>). Closer to what Garmin and most coaches prescribe than HR-reserve zones.</p>
+        </div>
+
+        <!-- Coach Workout Decoder: "4x400@10k(1')" -> goal paces -->
+        <div class="glass-panel ai-card calc-card calc-card-wide">
+          <div class="ai-header">
+            <h3>📋 Coach Workout Decoder</h3>
+            <span id="goalPacesBadge" class="bio-badge">@5k • @10k • @21k • @42k</span>
+          </div>
+          <div class="decoder-layout">
+            <div>
+              <textarea id="decoderInput" class="calc-input calc-textarea" rows="8" spellcheck="false">1600@42k(90'')
+4x400@10k(1')
+2x800@21k(90'')
+4x400@10k(1')</textarea>
+              <button id="decoderBtn" type="button" class="btn btn-primary btn-compact">Decode</button>
+            </div>
+            <div>
+              <div class="calc-label">Goal race paces</div>
+              <table class="predictions-table">
+                <thead><tr><th>Token</th><th>Pace</th><th>Treadmill</th></tr></thead>
+                <tbody id="goalPacesBody"><tr><td colspan="3">Loading…</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+          <table class="predictions-table">
+            <thead><tr><th>Set</th><th>Pace</th><th>Treadmill</th><th>Per rep</th><th>Recovery</th></tr></thead>
+            <tbody id="decoderBody"><tr><td colspan="5">Paste a Final Surge session and press Decode.</td></tr></tbody>
+          </table>
+          <p class="calc-note"><code>@42k</code> = goal race pace for that distance (<code>GOAL_PACE_*_SEC_KM</code> in .env). Parentheses after a rep are recovery: <code>90''</code> = 90 s, <code>1'</code> = 1 min. Lines without a race-pace set (warm-up, drills) are ignored.</p>
+          <p id="decoderTotals" class="calc-note"></p>
+        </div>
+
+      </div>
+    </div>
+
     <!-- VIEW 3: Long-Term Progression Analytics -->
     <div id="progressionView" class="progression-section">
       <!-- Daily Fitness, Fatigue & Form (CTL / ATL / TSB) Banner Card -->
@@ -764,6 +925,6 @@ Click "Generate AI Feedback" for an analysis of your week's data, with points wo
     </div>
   </div>
 
-  <script src="/static/app.js?v=4.20"></script>
+  <script src="/static/app.js?v=4.24"></script>
 </body>
 </html>

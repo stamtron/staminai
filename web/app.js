@@ -246,6 +246,9 @@ async function initApp() {
     }
 
     renderPredictions(dashboardData.predictions);
+    renderHrZones(dashboardData.hr_zones);
+    renderThresholdZones(dashboardData.threshold_zones);
+    renderGoalPaces(dashboardData.goal_paces);
     renderTriathlonPredictions(dashboardData.triathlon_pb || dashboardData.triathlon);
     renderWeatherOutlook(dashboardData.weather);
     updateProgressionCharts(dashboardData.progression);
@@ -271,8 +274,305 @@ async function initApp() {
   loadSportTrends();
 }
 
+// ── Calculators tab ─────────────────────────────────────────────────────────
+// Pure unit conversions on user input, so they run client-side. HR zones are the
+// one exception: they come from the server (Karvonen, config HR_MAX/HR_REST).
+const TREADMILL_PRESET_PACES = ["6:00", "5:30", "5:10", "5:00", "4:44", "4:30"];
+// ACSM running equation: VO2 = 0.2·v + 0.9·v·grade (+3.5 rest), so each unit of
+// grade costs 0.9/0.2 = 4.5× the horizontal term → flat-equivalent v·(1 + 4.5·grade).
+const ACSM_GRADE_COST_RATIO = 0.9 / 0.2;
+const HR_ZONE_PURPOSE = {
+  z1: "Recovery",
+  z2: "Aerobic base / long runs",
+  z3: "Tempo",
+  z4: "Threshold",
+  z5: "VO₂max intervals",
+};
+
+// Pace "4:44", "4.44" or "4,44" (min.sec, as typed on phones) or "4" (whole minutes).
+function parsePaceToSeconds(text) {
+  const m = String(text).trim().match(/^(\d{1,2})(?:[:.,](\d{1,2}))?$/);
+  if (!m) return null;
+  const min = parseInt(m[1], 10);
+  const sec = m[2] === undefined ? 0 : parseInt(m[2].padEnd(2, "0"), 10);
+  if (sec >= 60) return null;
+  const total = min * 60 + sec;
+  return total > 0 ? total : null;
+}
+
+// Duration "h:mm:ss" or "mm:ss" (two parts are always minutes:seconds).
+function parseDurationToSeconds(text) {
+  const parts = String(text).trim().split(":");
+  if (parts.length < 2 || parts.length > 3 || parts.some(p => !/^\d{1,3}$/.test(p))) return null;
+  const nums = parts.map(Number);
+  if (nums.slice(1).some(n => n >= 60)) return null;
+  const total = nums.reduce((acc, n) => acc * 60 + n, 0);
+  return total > 0 ? total : null;
+}
+
+function parsePositiveNumber(text) {
+  const v = parseFloat(String(text).trim().replace(",", "."));
+  return Number.isFinite(v) && v > 0 ? v : null;
+}
+
+function formatClock(totalSec) {
+  const t = Math.round(totalSec);
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const s = String(t % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+}
+
+function paceToKmh(paceSec) {
+  return 3600 / paceSec;
+}
+
+function markInvalid(input, invalid) {
+  input.classList.toggle("invalid", invalid);
+}
+
+function setupTreadmillCalc() {
+  const body = document.getElementById("treadmillBody");
+  const input = document.getElementById("treadmillPaceInput");
+  const out = document.getElementById("treadmillSpeedOut");
+  if (!body || !input || !out) return;
+
+  body.innerHTML = TREADMILL_PRESET_PACES.map(p => {
+    const kmh = paceToKmh(parsePaceToSeconds(p));
+    return `<tr><td>${p} /km</td><td>${kmh.toFixed(1)} km/h <span class="calc-sub">(${kmh.toFixed(2)})</span></td></tr>`;
+  }).join("");
+
+  input.addEventListener("input", () => {
+    const raw = input.value.trim();
+    const sec = parsePaceToSeconds(raw);
+    markInvalid(input, raw !== "" && sec === null);
+    out.textContent = sec ? `${paceToKmh(sec).toFixed(2)} km/h` : "— km/h";
+  });
+}
+
+function setupInclineCalc() {
+  const speedIn = document.getElementById("inclineSpeedInput");
+  const gradeIn = document.getElementById("inclineGradeInput");
+  const beltOut = document.getElementById("inclineBeltPace");
+  const flatOut = document.getElementById("inclineFlatPace");
+  if (!speedIn || !gradeIn || !beltOut || !flatOut) return;
+
+  const update = () => {
+    const kmh = parsePositiveNumber(speedIn.value);
+    const gradeRaw = gradeIn.value.trim().replace(",", ".");
+    const gradePct = gradeRaw === "" ? 0 : parseFloat(gradeRaw);
+    const gradeOk = Number.isFinite(gradePct) && gradePct >= 0;
+    markInvalid(speedIn, speedIn.value.trim() !== "" && kmh === null);
+    markInvalid(gradeIn, !gradeOk);
+    if (!kmh || !gradeOk) {
+      beltOut.textContent = flatOut.textContent = "—";
+      return;
+    }
+    const flatKmh = kmh * (1 + ACSM_GRADE_COST_RATIO * gradePct / 100);
+    beltOut.textContent = `${formatClock(3600 / kmh)} /km`;
+    flatOut.innerHTML = `${formatClock(3600 / flatKmh)} /km <span class="calc-sub">(${flatKmh.toFixed(1)} km/h)</span>`;
+  };
+  speedIn.addEventListener("input", update);
+  gradeIn.addEventListener("input", update);
+  update();
+}
+
+// Shared "distance + (time ⇄ pace)" calculator used by the race and swim cards.
+// `unit` is the distance one pace value covers (1 km for running, 100 m for swimming).
+function setupTimePaceCalc({ selectId, customId, timeId, paceId, splitsId, unit, splitStep, splitLabel }) {
+  const select = document.getElementById(selectId);
+  const custom = document.getElementById(customId);
+  const timeIn = document.getElementById(timeId);
+  const paceIn = document.getElementById(paceId);
+  const splits = document.getElementById(splitsId);
+  if (!select || !custom || !timeIn || !paceIn || !splits) return;
+
+  let driver = "time";  // whichever field the user last typed in
+
+  const distance = () => {
+    if (select.value !== "custom") return parseFloat(select.value);
+    return parsePositiveNumber(custom.value);
+  };
+
+  const renderSplits = (dist, totalSec) => {
+    if (!dist || !totalSec) {
+      splits.innerHTML = "";
+      return;
+    }
+    const step = splitStep(dist);
+    const marks = [];
+    for (let d = step; d < dist - 1e-9; d += step) marks.push(d);
+    marks.push(dist);
+    splits.innerHTML = marks.map(d =>
+      `<tr><td>${escapeHtml(splitLabel(d, d === dist))}</td><td>${formatClock(totalSec * d / dist)}</td></tr>`
+    ).join("");
+  };
+
+  const update = () => {
+    custom.style.display = select.value === "custom" ? "" : "none";
+    const dist = distance();
+    markInvalid(custom, select.value === "custom" && custom.value.trim() !== "" && !dist);
+
+    const timeSec = parseDurationToSeconds(timeIn.value);
+    const paceSec = parsePaceToSeconds(paceIn.value);
+    markInvalid(timeIn, timeIn.value.trim() !== "" && timeSec === null);
+    markInvalid(paceIn, paceIn.value.trim() !== "" && paceSec === null);
+
+    let total = null;
+    if (dist && driver === "time" && timeSec) {
+      total = timeSec;
+      paceIn.value = formatClock(timeSec / (dist / unit));
+      markInvalid(paceIn, false);
+    } else if (dist && driver === "pace" && paceSec) {
+      total = paceSec * (dist / unit);
+      timeIn.value = formatClock(total);
+      markInvalid(timeIn, false);
+    }
+    renderSplits(dist, total);
+  };
+
+  timeIn.addEventListener("input", () => { driver = "time"; update(); });
+  paceIn.addEventListener("input", () => { driver = "pace"; update(); });
+  select.addEventListener("change", update);
+  custom.addEventListener("input", update);
+  update();
+}
+
+function renderHrZones(zones) {
+  const body = document.getElementById("hrZonesBody");
+  const badge = document.getElementById("hrZonesBadge");
+  if (!body) return;
+  const keys = Object.keys(zones || {}).sort();
+  if (keys.length === 0) {
+    body.innerHTML = `<tr><td colspan="3">HR zones unavailable.</td></tr>`;
+    return;
+  }
+  body.innerHTML = keys.map(k => {
+    const [low, high] = zones[k];
+    return `<tr><td>${escapeHtml(k.toUpperCase())}</td><td>${escapeHtml(low)}–${escapeHtml(high)} bpm</td><td>${escapeHtml(HR_ZONE_PURPOSE[k] || "")}</td></tr>`;
+  }).join("");
+  if (badge) {
+    badge.textContent = `Rest ${zones[keys[0]][0]} • Max ${zones[keys[keys.length - 1]][1]} bpm`;
+  }
+}
+
+function renderThresholdZones(tz) {
+  const body = document.getElementById("thresholdZonesBody");
+  const badge = document.getElementById("thresholdBadge");
+  if (!body) return;
+  if (!tz || (!tz.hr && !tz.pace)) {
+    body.innerHTML = `<tr><td colspan="3">Not configured — set <code>LTHR</code> and <code>THRESHOLD_PACE_SEC_KM</code> in .env.</td></tr>`;
+    return;
+  }
+  const range = (lo, hi, fmt, below, above) => {
+    if (lo === null && hi === null) return "—";
+    if (lo === null) return `${below} ${fmt(hi)}`;
+    if (hi === null) return `${above} ${fmt(lo)}`;
+    return `${fmt(lo)}–${fmt(hi)}`;
+  };
+  const keys = Object.keys(tz.hr || tz.pace).sort();
+  body.innerHTML = keys.map(k => {
+    const hr = tz.hr ? range(tz.hr[k][0], tz.hr[k][1], v => `${v}`, "≤", "≥") + " bpm" : "—";
+    // Pace zones run slow → fast; a missing slow bound means "slower than".
+    const pace = tz.pace ? range(tz.pace[k][0], tz.pace[k][1], formatClock, "slower than", "faster than") : "—";
+    return `<tr><td>${escapeHtml(k.toUpperCase())} <span class="calc-sub">${escapeHtml(HR_ZONE_PURPOSE[k] || "")}</span></td><td>${escapeHtml(hr)}</td><td>${escapeHtml(pace)}</td></tr>`;
+  }).join("");
+  if (badge) {
+    const parts = [];
+    if (tz.lthr) parts.push(`LTHR ${tz.lthr} bpm`);
+    if (tz.threshold_pace_sec) parts.push(`${formatClock(tz.threshold_pace_sec)} /km`);
+    badge.textContent = parts.join(" • ");
+  }
+}
+
+function formatSetDistance(m) {
+  return m >= 1000 && m % 100 === 0 ? `${+(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`;
+}
+
+function renderGoalPaces(goalPaces) {
+  const body = document.getElementById("goalPacesBody");
+  if (!body) return;
+  if (!goalPaces || !goalPaces.length) {
+    body.innerHTML = `<tr><td colspan="3">Not configured — set <code>GOAL_PACE_*_SEC_KM</code> in .env.</td></tr>`;
+    return;
+  }
+  body.innerHTML = goalPaces.map(g =>
+    `<tr><td>@${escapeHtml(String(g.race_km))}k</td><td>${escapeHtml(formatClock(g.pace_sec_km))} /km</td><td>${paceToKmh(g.pace_sec_km).toFixed(1)} km/h</td></tr>`
+  ).join("");
+}
+
+function renderDecodedWorkout(data) {
+  const body = document.getElementById("decoderBody");
+  const totals = document.getElementById("decoderTotals");
+  if (data.goal_paces) renderGoalPaces(data.goal_paces);
+  if (!data.sets || !data.sets.length) {
+    body.innerHTML = `<tr><td colspan="5">No race-pace sets found (expected e.g. <code>4x400@10k(1')</code>).</td></tr>`;
+    totals.textContent = "";
+    return;
+  }
+  body.innerHTML = data.sets.map(set => {
+    const label = `${set.reps > 1 ? `${set.reps} × ` : ""}${formatSetDistance(set.distance_m)} @${set.race_km}k`;
+    const pace = set.pace_sec_km ? `${formatClock(set.pace_sec_km)} /km` : "no goal set";
+    const kmh = set.pace_sec_km ? `${paceToKmh(set.pace_sec_km).toFixed(1)} km/h` : "—";
+    const rep = set.rep_sec !== null ? formatClock(set.rep_sec) : "—";
+    const rest = set.rest_sec !== null ? formatClock(set.rest_sec) : "—";
+    return `<tr><td>${escapeHtml(label)}</td><td>${escapeHtml(pace)}</td><td>${escapeHtml(kmh)}</td><td>${escapeHtml(rep)}</td><td>${escapeHtml(rest)}</td></tr>`;
+  }).join("");
+  const t = data.totals;
+  const work = `${+(t.work_m / 1000).toFixed(2)} km`;
+  totals.textContent = `Quality work: ${work}` + (t.work_sec !== null ? ` in ${formatClock(t.work_sec)} (excl. recoveries)` : "");
+}
+
+function setupWorkoutDecoder() {
+  const btn = document.getElementById("decoderBtn");
+  const input = document.getElementById("decoderInput");
+  const body = document.getElementById("decoderBody");
+  if (!btn || !input) return;
+  const decode = async () => {
+    btn.disabled = true;
+    try {
+      const res = await apiFetch("/api/workouts/decode", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: input.value }),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      renderDecodedWorkout(await res.json());
+    } catch (err) {
+      body.innerHTML = `<tr><td colspan="5">Decode failed: ${escapeHtml(err.message)}</td></tr>`;
+    } finally {
+      btn.disabled = false;
+    }
+  };
+  btn.addEventListener("click", decode);
+  input.addEventListener("keydown", e => {
+    if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) decode();
+  });
+}
+
+function setupCalculators() {
+  setupWorkoutDecoder();
+  setupTreadmillCalc();
+  setupInclineCalc();
+  setupTimePaceCalc({
+    selectId: "raceDistSelect", customId: "raceDistCustom",
+    timeId: "raceTimeInput", paceId: "racePaceInput", splitsId: "raceSplitsBody",
+    unit: 1,
+    splitStep: dist => (dist <= 10 ? 1 : 5),
+    splitLabel: (d, isFinish) => (isFinish ? `Finish (${+d.toFixed(2)} km)` : `${d} km`),
+  });
+  setupTimePaceCalc({
+    selectId: "swimDistSelect", customId: "swimDistCustom",
+    timeId: "swimTimeInput", paceId: "swimPaceInput", splitsId: "swimSplitsBody",
+    unit: 100,
+    splitStep: dist => (dist <= 800 ? 100 : 500),
+    splitLabel: (d, isFinish) => (isFinish ? `Finish (${Math.round(d)} m)` : `${d} m`),
+  });
+}
+
 function setupEventListeners() {
   setupSportTrendsControls();
+  setupCalculators();
   document.getElementById("weekSelector").addEventListener("change", (e) => {
     selectWeek(e.target.value);
   });
@@ -417,14 +717,17 @@ function setupEventListeners() {
   const tabWeekly = document.getElementById("tabWeeklyBtn");
   const tabProjections = document.getElementById("tabProjectionsBtn");
   const tabProgression = document.getElementById("tabProgressionBtn");
+  const tabCalculators = document.getElementById("tabCalculatorsBtn");
   const weeklyView = document.getElementById("weeklyView");
   const projectionsView = document.getElementById("projectionsView");
   const progressionView = document.getElementById("progressionView");
+  const calculatorsView = document.getElementById("calculatorsView");
 
   function switchTab(target) {
     if (tabWeekly) tabWeekly.classList.toggle("active", target === "weekly");
     if (tabProjections) tabProjections.classList.toggle("active", target === "projections");
     if (tabProgression) tabProgression.classList.toggle("active", target === "progression");
+    if (tabCalculators) tabCalculators.classList.toggle("active", target === "calculators");
 
     if (weeklyView) weeklyView.style.display = target === "weekly" ? "grid" : "none";
     if (projectionsView) {
@@ -434,6 +737,10 @@ function setupEventListeners() {
     if (progressionView) {
       progressionView.classList.toggle("active", target === "progression");
       progressionView.style.display = target === "progression" ? "block" : "none";
+    }
+    if (calculatorsView) {
+      calculatorsView.classList.toggle("active", target === "calculators");
+      calculatorsView.style.display = target === "calculators" ? "block" : "none";
     }
 
     // Trigger chart resize if moving to Progression tab
@@ -451,6 +758,7 @@ function setupEventListeners() {
   if (tabWeekly) tabWeekly.addEventListener("click", () => switchTab("weekly"));
   if (tabProjections) tabProjections.addEventListener("click", () => switchTab("projections"));
   if (tabProgression) tabProgression.addEventListener("click", () => switchTab("progression"));
+  if (tabCalculators) tabCalculators.addEventListener("click", () => switchTab("calculators"));
 
   const toggleGuideBtn = document.getElementById("toggleIndexGuideBtn");
   const guideGrid = document.getElementById("indexGuideGrid");

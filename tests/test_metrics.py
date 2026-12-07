@@ -206,19 +206,20 @@ def test_normalize_rpe_explicit_perceived_exertion():
 
 
 def test_normalize_rpe_from_heart_rate():
-    # HR_MAX=185, HR_REST=50
+    # Pinned HR_MAX=185, HR_REST=50 (defaults bind at import, so .env would leak in).
+    hr = {"hr_max": 185, "hr_rest": 50}
     # Recovery / light walk (HR 98, ~35% HRR) -> 1-2
-    assert normalize_rpe({"average_heartrate": 98}) in (1, 2)
+    assert normalize_rpe({"average_heartrate": 98}, **hr) in (1, 2)
     # Weights / recovery (HR 117, ~50% HRR) -> 3
-    assert normalize_rpe({"average_heartrate": 117}) == 3
+    assert normalize_rpe({"average_heartrate": 117}, **hr) == 3
     # Easy Z2 ride (HR 131, ~60% HRR) -> 4
-    assert normalize_rpe({"average_heartrate": 131}) == 4
+    assert normalize_rpe({"average_heartrate": 131}, **hr) == 4
     # Tempo run (HR 154, ~77% HRR) -> 6 or 7
-    assert normalize_rpe({"average_heartrate": 154}) in (6, 7)
+    assert normalize_rpe({"average_heartrate": 154}, **hr) in (6, 7)
     # Hard run (HR 164, ~84% HRR) -> 8
-    assert normalize_rpe({"average_heartrate": 164}) == 8
+    assert normalize_rpe({"average_heartrate": 164}, **hr) == 8
     # All-out / VO2max (HR 176, ~93% HRR) -> 9 or 10
-    assert normalize_rpe({"average_heartrate": 176}) in (9, 10)
+    assert normalize_rpe({"average_heartrate": 176}, **hr) in (9, 10)
 
 
 def test_normalize_rpe_from_suffer_score():

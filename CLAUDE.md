@@ -39,7 +39,7 @@ uv run python main.py --telegram-next-day  # Dispatch tomorrow's briefing to Tel
 uv run python main.py --telegram-weekly    # Dispatch weekly executive summary to Telegram
 
 # Testing & Code Quality
-uv run pytest                              # Run full test suite (550 tests, offline)
+uv run pytest                              # Run full test suite (565 tests, offline)
 uv run pytest tests/test_metrics.py        # Run single test module
 uv run pytest -k "test_classify_tsb"       # Run specific test pattern
 uv run ruff check                          # Lint codebase (config in pyproject.toml)
@@ -79,6 +79,7 @@ staminai/
 │   │   ├── sport_trends.py       # Run/bike/swim monthly trends + year over year (Strava + FIT)
 │   │   ├── fit_splits.py         # Per-km splits from FIT record streams (moving time only)
 │   │   ├── session_type.py       # Classify Final Surge planned sessions (hard/key) from text
+│   │   ├── race_pace_sets.py     # Coach set notation "4x400@10k(1')" -> goal paces, rep/rest times
 │   │   ├── ai_coach.py           # Gemini LLM qualitative coaching & Riegel predictions
 │   │   ├── coach_agent.py        # Conversational agent: 14 tools, grounded search, chat session
 │   │   └── coach_memory.py       # ChromaDB / SqliteMemory long-term fact store
@@ -95,7 +96,7 @@ staminai/
 │   ├── index.html                # Dashboard + tabs + floating assistant chat drawer
 │   ├── styles.css                # Glassmorphic dark design system
 │   └── app.js                    # Interaction logic, Chart.js instances, chat client
-├── tests/                        # Offline pytest suite (550 unit tests)
+├── tests/                        # Offline pytest suite (565 unit tests)
 ├── docs/                         # Modular documentation (setup, config, analytics, AI assistant, api)
 ├── main.py                       # CLI root entry point
 ├── server.py                     # Web server root entry point

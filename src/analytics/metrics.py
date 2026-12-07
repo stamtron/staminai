@@ -23,6 +23,8 @@ from src.config import (
     HR_ZONE_HRR_EDGES,
     HR_ZONE_TIME_SPREAD,
     KJ_TO_KCAL_FACTOR,
+    LTHR,
+    LTHR_ZONE_EDGES,
     MIN_HRR_BPM,
     POLARIZED_LOW_MIN_PCT,
     POLARIZED_MODERATE_MAX_PCT,
@@ -32,6 +34,8 @@ from src.config import (
     RUN_SPORTS,
     STRENGTH_SPORTS,
     SWIM_SPORTS,
+    THRESHOLD_PACE_SEC_KM,
+    THRESHOLD_PACE_ZONE_EDGES,
     TRIMP_DURATION_ONLY_PER_MIN,
     TRIMP_EXPONENT,
     TRIMP_HRR_FLOOR,
@@ -457,6 +461,41 @@ def calculate_hr_zones(hr_max: int = HR_MAX, hr_rest: int = HR_REST) -> dict[str
         high = bpm[i + 1] if i + 1 < len(bpm) else hr_max
         zones[key] = (low, high)
     return zones
+
+
+def calculate_threshold_zones(
+    lthr: int = LTHR,
+    threshold_pace_sec: int = THRESHOLD_PACE_SEC_KM,
+) -> dict:
+    """
+    Threshold-anchored run zones (Friel): heart rate from LTHR, pace from
+    threshold pace (seconds per km).
+
+    Returns {"lthr", "threshold_pace_sec", "hr", "pace"}. ``hr`` maps z1..z5 to
+    inclusive (low_bpm, high_bpm); ``pace`` maps z1..z5 to (slow_sec, fast_sec)
+    per km. Open-ended bounds (below Z2, above Z5) are None. A section is None
+    when its anchor is not configured (<= 0).
+    """
+    hr_zones = None
+    if lthr and lthr > 0:
+        bpm = [round(lthr * edge) for edge in LTHR_ZONE_EDGES]
+        lows = [None, *bpm]
+        highs = [b - 1 for b in bpm] + [None]
+        hr_zones = {key: (lo, hi) for key, lo, hi in zip(_ZONE_KEYS, lows, highs)}
+
+    pace_zones = None
+    if threshold_pace_sec and threshold_pace_sec > 0:
+        secs = [round(threshold_pace_sec * edge) for edge in THRESHOLD_PACE_ZONE_EDGES]
+        slow = [None, *secs]
+        fast = [*secs, None]
+        pace_zones = {key: (s, f) for key, s, f in zip(_ZONE_KEYS, slow, fast)}
+
+    return {
+        "lthr": lthr if lthr and lthr > 0 else None,
+        "threshold_pace_sec": threshold_pace_sec if threshold_pace_sec and threshold_pace_sec > 0 else None,
+        "hr": hr_zones,
+        "pace": pace_zones,
+    }
 
 
 def estimate_activity_zone_times(act: dict, hr_max: int = HR_MAX, hr_rest: int = HR_REST) -> dict[str, float]:

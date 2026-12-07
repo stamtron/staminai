@@ -33,6 +33,7 @@ from src.status_labels import (
     HEAT_IMPACT_LABELS,
     acwr_label,
     acwr_window_suffix,
+    annotate_race_paces,
     compliance_summary,
     gear_display_name,
     key_session_alert_lines,
@@ -283,7 +284,7 @@ def format_next_day_brief(
     ]
 
     # Workout section
-    clean_workout = (workout_text or "").strip()
+    clean_workout = annotate_race_paces((workout_text or "").strip())
     if clean_workout:
         lines.append("🏋️‍♂️ *Πλάνο Προπονητή:*")
         lines.append(clean_workout)

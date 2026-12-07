@@ -410,3 +410,27 @@ def test_read_all_summaries_prefers_cache_and_survives_store_failure(monkeypatch
 
     monkeypatch.setattr(activity_data, "init_db", broken)
     assert [a["name"] for a in activity_data.read_all_summaries(100)] == ["cached"]
+
+
+def test_workout_decode_endpoint(client, monkeypatch):
+    monkeypatch.setattr(
+        "src.analytics.race_pace_sets.RACE_GOAL_PACES_SEC_KM", {5: 250, 10: 270, 21: 284, 42: 330}
+    )
+    monkeypatch.setattr(
+        "src.api.routes.training.RACE_GOAL_PACES_SEC_KM", {5: 250, 10: 270, 21: 284, 42: 330}
+    )
+    res = client.post(
+        "/api/workouts/decode", json={"text": "1600@42k(90'')\n4x400@10k(1')"}, headers=CLIENT_HEADERS
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert [s["pace_sec_km"] for s in body["sets"]] == [330, 270]
+    assert body["totals"]["work_m"] == 3200
+    assert body["goal_paces"][0] == {"race_km": 5, "pace_sec_km": 250}
+
+
+def test_workout_decode_requires_client_header_and_caps_length(client):
+    assert client.post("/api/workouts/decode", json={"text": "1600@42k"}).status_code == 403
+    too_long = "x" * 5000
+    res = client.post("/api/workouts/decode", json={"text": too_long}, headers=CLIENT_HEADERS)
+    assert res.status_code == 422

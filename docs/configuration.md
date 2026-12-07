@@ -82,6 +82,13 @@ All settings in StaminAI are centralized in [`src/config.py`](../src/config.py) 
 | --- | --- | --- |
 | `HR_MAX` | `185` | Maximum heart rate for Karvonen zones and TRIMP stress |
 | `HR_REST` | `50` | Resting heart rate for Karvonen Heart Rate Reserve |
+| `LTHR` | `0` (unset) | Lactate-threshold heart rate (bpm) for Friel HR zones on the Calculators tab |
+| `THRESHOLD_PACE_SEC_KM` | `0` (unset) | Threshold run pace in seconds per km (e.g. `281` = 4:41/km) for Friel pace zones |
+| `LTHR_Z2`…`LTHR_Z5` | `0.85` / `0.90` / `0.95` / `1.00` | Lower edge of Z2–Z5 as a fraction of LTHR |
+| `THRESHOLD_PACE_Z2`…`THRESHOLD_PACE_Z5` | `1.29` / `1.14` / `1.06` / `0.99` | Z1/Z2…Z4/Z5 pace boundary as a multiple of threshold pace time |
+| `GOAL_PACE_5K_SEC_KM` / `GOAL_PACE_10K_SEC_KM` / `GOAL_PACE_21K_SEC_KM` / `GOAL_PACE_42K_SEC_KM` | `250` / `270` / `284` / `330` | Goal race paces (sec/km) behind the coach's `@5k`/`@10k`/`@21k`/`@42k` set notation (`4x400@10k(1')`). Used by the Coach Workout Decoder, the Garmin push parser and Telegram briefs |
+| `RACE_SET_UNITLESS_METRES_MIN` | `50` | A set distance with no unit is metres at or above this value (`1600@42k`), km below it (`3@21k`) |
+| `WORKOUT_DECODE_MAX_CHARS` | `4000` | Max text length accepted by `POST /api/workouts/decode` |
 | `ACWR_CHRONIC_WEEKS` | `4` | Weeks in the chronic baseline window |
 | `ACWR_MIN_CHRONIC_WEEKS` | `2` | Minimum chronic history required before ACWR ratio is reported |
 | `CTL_DAYS` | `42` | Banister Chronic Training Load (CTL / Fitness) EWMA time constant (days) |

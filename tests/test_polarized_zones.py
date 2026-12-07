@@ -7,6 +7,7 @@ import pytest
 from src.analytics.metrics import (
     calculate_hr_zones,
     calculate_polarized_distribution,
+    calculate_threshold_zones,
     estimate_activity_zone_times,
 )
 
@@ -25,6 +26,32 @@ def test_calculate_hr_zones():
     assert zones["z3"][1] < zones["z4"][0]
     assert zones["z4"][1] < zones["z5"][0]
     assert zones["z5"][1] == 185
+
+
+def test_calculate_threshold_zones_hr_and_pace():
+    tz = calculate_threshold_zones(lthr=176, threshold_pace_sec=281)
+    assert tz["lthr"] == 176
+    assert tz["threshold_pace_sec"] == 281
+    # HR: 85/90/95/100 % of 176 -> 150, 158, 167, 176
+    assert tz["hr"] == {
+        "z1": (None, 149),
+        "z2": (150, 157),
+        "z3": (158, 166),
+        "z4": (167, 175),
+        "z5": (176, None),
+    }
+    pace = tz["pace"]
+    assert pace["z1"][0] is None and pace["z5"][1] is None
+    # Contiguous: each zone's fast bound is the next zone's slow bound.
+    for a, b in zip(("z1", "z2", "z3", "z4"), ("z2", "z3", "z4", "z5")):
+        assert pace[a][1] == pace[b][0]
+    # Threshold pace itself sits in Z4 (between 106% and 99% of threshold time).
+    assert pace["z4"][0] > 281 > pace["z4"][1]
+
+
+def test_calculate_threshold_zones_unconfigured():
+    tz = calculate_threshold_zones(lthr=0, threshold_pace_sec=0)
+    assert tz == {"lthr": None, "threshold_pace_sec": None, "hr": None, "pace": None}
 
 
 def test_estimate_activity_zone_times():

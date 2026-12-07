@@ -65,6 +65,11 @@ Parses planned Greek training prescriptions from the Final Surge plan into struc
 Generates and uploads structured workouts to Garmin Connect, scheduling them onto the user's Garmin Calendar for over-the-air sync.
 - **Response**: `{ uploaded_count, scheduled_dates: [ ... ] }`.
 
+### `POST /api/workouts/decode`
+Resolves coach race-pace sets (`1600@42k(90'')`, `4x400@10k(1')`) to the configured goal paces. `''` = seconds, `'` = minutes of recovery; other lines are ignored.
+- **Payload**: `{ text }` (max `WORKOUT_DECODE_MAX_CHARS`).
+- **Response**: `{ sets: [ { reps, distance_m, race_km, pace_sec_km, rest_sec, rep_sec, work_m, work_sec, match } ], totals: { sets, work_m, work_sec }, goal_paces: [ { race_km, pace_sec_km } ] }`.
+
 ---
 
 ## 🤖 AI Assistant & Conversational Memory

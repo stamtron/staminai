@@ -32,6 +32,7 @@ from src.config import (
     WORKOUT_SPEED_TOLERANCE_MS,
 )
 from src.integrations.garmin import get_garmin_client
+from src.status_labels import annotate_race_paces
 from src.timeutil import today_local
 
 logger = logging.getLogger(__name__)
@@ -480,7 +481,11 @@ Rules:
 2. If intervals with repeats are prescribed (e.g. 4x100m or 6x1000m), you can unroll them or provide interval + recovery steps.
 3. For indoor trainer sessions ("προπονητήριο", "εργόμετρο", "tacx"), sport MUST be "cycling".
 4. Pace in min/km MUST be converted to speed in m/s (meters per second) for Garmin compatibility.
-5. Provide a valid JSON response ONLY.
+5. "@42k", "@21k", "@10k", "@5k" mean the athlete's goal race pace for that distance; the
+   resolved pace follows in parentheses, e.g. "4x400@10k (4:30/χλμ)(1')" = 4 x 400 m at 4:30/km.
+6. A parenthesised value right after a repetition is the recovery between reps:
+   '' or " = seconds (90'' = 90 s), ' = minutes (1' = 60 s). Emit it as a recovery step.
+7. Provide a valid JSON response ONLY.
 """
 
     # Try the first model only; if unavailable, immediately use heuristic parser
@@ -647,20 +652,20 @@ def preview_week_workouts(week_offset: int = 0) -> dict[str, Any]:
         if sport_type == "brick":
             # For brick sessions, we create both a cycling workout and a running workout
             # 1. Cycling portion
-            parsed_bike = parse_workout_with_gemini("cycling", day["raw_text"], day["day_name"], day["date"])
+            parsed_bike = parse_workout_with_gemini("cycling", annotate_race_paces(day["raw_text"]), day["day_name"], day["date"])
             parsed_bike["date"] = day["date"]
             parsed_bike["day_name"] = day["day_name"]
             parsed_bike["raw_coach_text"] = day["raw_text"]
             parsed_items.append(parsed_bike)
 
             # 2. Running portion
-            parsed_run = parse_workout_with_gemini("running", day["raw_text"], day["day_name"], day["date"])
+            parsed_run = parse_workout_with_gemini("running", annotate_race_paces(day["raw_text"]), day["day_name"], day["date"])
             parsed_run["date"] = day["date"]
             parsed_run["day_name"] = day["day_name"]
             parsed_run["raw_coach_text"] = day["raw_text"]
             parsed_items.append(parsed_run)
         else:
-            parsed = parse_workout_with_gemini(sport_type, day["raw_text"], day["day_name"], day["date"])
+            parsed = parse_workout_with_gemini(sport_type, annotate_race_paces(day["raw_text"]), day["day_name"], day["date"])
             parsed["date"] = day["date"]
             parsed["day_name"] = day["day_name"]
             parsed["raw_coach_text"] = day["raw_text"]

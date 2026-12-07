@@ -113,6 +113,10 @@ FINAL_SURGE_ARCHIVE_FILE = str(PROJECT_ROOT / ".final_surge_archive.json")
 # Athlete physiology — used by the TRIMP relative-effort estimate.
 HR_MAX = _env_int("HR_MAX", 185)
 HR_REST = _env_int("HR_REST", 50)
+# Threshold anchors (0 = not configured). LTHR is lactate-threshold heart rate
+# in bpm; threshold pace is in seconds per km (e.g. 281 = 4:41 /km).
+LTHR = _env_int("LTHR", 0)
+THRESHOLD_PACE_SEC_KM = _env_int("THRESHOLD_PACE_SEC_KM", 0)
 
 # ACWR (Acute:Chronic Workload Ratio) configuration.
 # Chronic load is the mean weekly load over the ACWR_CHRONIC_WEEKS weeks
@@ -210,6 +214,21 @@ GOAL_CYCLING_RACE_DATE = os.getenv("GOAL_CYCLING_RACE_DATE", "2027-04-04").strip
 GOAL_CYCLING_RACE_DISTANCE_KM = _env_float("GOAL_CYCLING_RACE_DISTANCE_KM", 140.0)
 GOAL_70_3_NAME = os.getenv("GOAL_70_3_NAME", "Triman 2027 Katerini").strip()
 GOAL_70_3_DATE = os.getenv("GOAL_70_3_DATE", "2027-05-09").strip()
+
+# Goal race paces (seconds per km). The coach writes sets as "4x400@10k(1')",
+# meaning "at 10K race pace"; these resolve the @<N>k token to a real pace.
+# Keys are whole race kilometres (21 covers 21.1k / 21.0975k, 42 covers 42.2k).
+RACE_GOAL_PACES_SEC_KM: dict[int, int] = {
+    5: _env_int("GOAL_PACE_5K_SEC_KM", 250),    # 4:10 /km
+    10: _env_int("GOAL_PACE_10K_SEC_KM", 270),  # 4:30 /km
+    21: _env_int("GOAL_PACE_21K_SEC_KM", 284),  # 4:44 /km
+    42: _env_int("GOAL_PACE_42K_SEC_KM", 330),  # 5:30 /km
+}
+# A set distance without a unit ("1600@42k", "3@21k") is metres at or above
+# this value, kilometres below it.
+RACE_SET_UNITLESS_METRES_MIN = _env_int("RACE_SET_UNITLESS_METRES_MIN", 50)
+# Upper bound on coach text accepted by the decoder endpoint.
+WORKOUT_DECODE_MAX_CHARS = _env_int("WORKOUT_DECODE_MAX_CHARS", 4000)
 
 # Athlete Verified Personal Bests (PBs)
 ATHLETE_PB_HALF_MARATHON_SEC = _env_int("ATHLETE_PB_HALF_MARATHON_SEC", 6415) # 1h 46m 55s (Athens Half Marathon 2026)
@@ -362,6 +381,22 @@ RPE_SUFFER_PER_MIN_ANCHORS = (
     (_env_float("RPE_SUFFER_HARD", 0.80), 7.0),
     (_env_float("RPE_SUFFER_VERY_HARD", 1.20), 9.0),
     (_env_float("RPE_SUFFER_MAX", 2.00), 10.0),
+)
+
+# Threshold-anchored run zones (Friel). HR: lower edges of Z2-Z5 as a fraction
+# of LTHR. Pace: Z1/Z2, Z2/Z3, Z3/Z4, Z4/Z5 boundaries as a multiple of
+# threshold pace time (>1 = slower than threshold).
+LTHR_ZONE_EDGES = (
+    _env_float("LTHR_Z2", 0.85),
+    _env_float("LTHR_Z3", 0.90),
+    _env_float("LTHR_Z4", 0.95),
+    _env_float("LTHR_Z5", 1.00),
+)
+THRESHOLD_PACE_ZONE_EDGES = (
+    _env_float("THRESHOLD_PACE_Z2", 1.29),
+    _env_float("THRESHOLD_PACE_Z3", 1.14),
+    _env_float("THRESHOLD_PACE_Z4", 1.06),
+    _env_float("THRESHOLD_PACE_Z5", 0.99),
 )
 
 # Karvonen zone lower edges as %HRR: Z1 starts at the first, Z5 at the last.

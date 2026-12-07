@@ -5,11 +5,18 @@ import time
 from datetime import date, timedelta
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
+from src.analytics.race_pace_sets import parse_race_pace_sets, summarize_race_pace_sets
 from src.api.activity_data import load_cache, read_history
 from src.api.deps import internal_error
-from src.config import COMPLIANCE_ACTIVITY_LIMIT, COMPLIANCE_PLAN_CACHE_TTL_SEC, COMPLIANCE_TREND_WEEKS
+from src.config import (
+    COMPLIANCE_ACTIVITY_LIMIT,
+    COMPLIANCE_PLAN_CACHE_TTL_SEC,
+    COMPLIANCE_TREND_WEEKS,
+    RACE_GOAL_PACES_SEC_KM,
+    WORKOUT_DECODE_MAX_CHARS,
+)
 from src.integrations.plan_source import get_plan_texts_between, get_planned_workout_for_date
 from src.storage.activity_store import get_activities as store_get_activities
 from src.storage.activity_store import get_details, init_db
@@ -19,6 +26,10 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 _PLANNED_WORKOUT_CACHE: dict[str, tuple[float, dict]] = {}
+
+
+class WorkoutDecodeRequest(BaseModel):
+    text: str = Field(..., max_length=WORKOUT_DECODE_MAX_CHARS)
 
 
 class WorkoutSyncRequest(BaseModel):
@@ -176,3 +187,26 @@ def sync_workouts_endpoint(req: WorkoutSyncRequest = WorkoutSyncRequest()):
         return sync_week_workouts_to_garmin(week_offset=req.week_offset, dry_run=req.dry_run)
     except Exception as e:
         raise internal_error("Garmin workout sync") from e
+
+
+@router.post("/api/workouts/decode")
+def decode_workout_endpoint(req: WorkoutDecodeRequest):
+    """Resolve coach race-pace sets ("4x400@10k(1')") to goal paces and rep times."""
+    try:
+        sets = parse_race_pace_sets(req.text)
+        return {
+            "sets": sets,
+            "totals": summarize_race_pace_sets(sets),
+            "goal_paces": goal_paces_payload(),
+        }
+    except Exception as e:
+        raise internal_error("Workout decode") from e
+
+
+def goal_paces_payload() -> list[dict]:
+    """Configured goal race paces, shortest race first."""
+    return [
+        {"race_km": km, "pace_sec_km": pace}
+        for km, pace in sorted(RACE_GOAL_PACES_SEC_KM.items())
+        if pace and pace > 0
+    ]

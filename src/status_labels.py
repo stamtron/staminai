@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from src.analytics.race_pace_sets import RACE_TOKEN_RE, goal_pace_for
 from src.formatting import format_mmss
 
 # --- Banister form (TSB) — metrics.calculate_fitness_fatigue `status` ---
@@ -130,6 +131,22 @@ def acwr_label(status: str | None, short: bool = False) -> str:
 def format_pace_km(sec_per_km: float) -> str:
     """Seconds per km as Greek-unit "m:ss/χλμ"."""
     return f"{format_mmss(sec_per_km)}/χλμ"
+
+
+def annotate_race_paces(text: str, paces: dict[int, int] | None = None) -> str:
+    """
+    Append the goal pace after each "@<N>k" race-pace token:
+    "4x400@10k(1')" -> "4x400@10k (4:30/χλμ)(1')". Unconfigured races and
+    tokens already followed by a pace are left untouched.
+    """
+    def _sub(m):
+        rest = m.string[m.end():m.end() + 16]
+        if rest.lstrip().startswith("(") and "/χλμ" in rest:
+            return m.group(0)
+        pace = goal_pace_for(m["race"], paces)
+        return f"{m.group(0)} ({format_pace_km(pace)})" if pace else m.group(0)
+
+    return RACE_TOKEN_RE.sub(_sub, text or "")
 
 
 def weather_pace_range(adj: dict[str, Any]) -> str:
