@@ -6,6 +6,8 @@
 
 **StaminAI** automatically unifies workout telemetry from **Strava** and 24/7 health biometrics from **Garmin Connect** (Sleep, Resting HR, overnight HRV, Body Battery) with your **Final Surge** training plan and a local **SQLite** activity history, while providing a modern glassmorphic **FastAPI + Chart.js web dashboard** and a conversational **StaminAI Assistant (Gemini)** that helps you understand your data, with sports-science durability tools, weather-aware pacing, grounded web search, and persistent memory.
 
+![StaminAI dashboard — Weekly Analysis](docs/blog/images/hero.png)
+
 ---
 
 ## 🌟 Key Highlights
